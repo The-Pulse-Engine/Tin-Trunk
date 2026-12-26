@@ -22,6 +22,7 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -e .
       - name: Measure main and this pull request
+        shell: bash # with pipefail, so that tee does not hide a missed target
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |

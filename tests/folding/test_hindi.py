@@ -20,6 +20,7 @@ MATCH = [
     ("पानी", "pani"),
     ("किताब", "kitaab"),
     ("संबंध", "sambandh"),
+    ("दुःख", "dukh"),
 ]
 DIFFERENT = [("कम", "kaam"), ("घर", "gar"), ("बात", "bat"), ("दिन", "dil"), ("पानी", "rani")]
 MOST_JOINED = 3

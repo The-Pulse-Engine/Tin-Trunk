@@ -29,6 +29,7 @@ All tests are in `tests/test_safety.py`, if the table does not name another file
 - **Deleted data on the disk.** `forget` removes the text from the database file. Old copies can stay in a backup or in free space on the disk. While it works, SQLite uses a temporary file in the temporary folder of your account and then deletes it.
 - **Names in errors.** An error shows the name of the export file, and WhatsApp puts the name of the chat in it.
 - **The link of the web page.** It contains the session token. Other programs of your account can see it while the browser starts.
+- **Names after `forget --person`.** If the chat still has messages of another person, the name of the chat and of the export file stay. Use `tintrunk forget <chat>` to remove them.
 - **Same names.** In one app, two people or two chats with the same name become one. If somebody changes a name, a new export adds that person's messages again.
 - **Wrong date order.** The WhatsApp importer reads dates with the day first. An export with the month first gives an error at the first day after 12. If the file has no such day, the dates are wrong.
 

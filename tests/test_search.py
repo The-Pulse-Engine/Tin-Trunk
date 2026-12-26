@@ -1,8 +1,10 @@
 import sqlite3
+from pathlib import Path
 
 import pytest
 import trunkgen
 
+from tintrunk import pipeline
 from tintrunk.search import CLOSE, EXACT, OTHER, Filters, _one_letter, search
 
 
@@ -40,3 +42,13 @@ def test_odd_queries_do_not_fail(filled: sqlite3.Connection, query: str) -> None
 def test_one_letter() -> None:
     assert all(_one_letter(a, b) for a, b in [("a", "a"), ("ab", "b"), ("abc", "axc"), ("a", "ab")])
     assert not any(_one_letter(a, b) for a, b in [("ab", "ba"), ("abc", "a"), ("abcd", "axyd")])
+
+
+def test_joiner_in_a_word(con: sqlite3.Connection, tmp_path: Path) -> None:
+    """Kannada and Hindi use an invisible joiner that a person does not type in a search."""
+    path = tmp_path / "x.zip"
+    chat = [(trunkgen.START, "Asha", "ಆರ್\u200cಸಿಬಿ won")]
+    path.write_bytes(trunkgen.zipped(trunkgen.whatsapp("Asha", chat)))
+    pipeline.add(con, path)
+    for query in ("ಆರ್ಸಿಬಿ", "ಆರ್\u200cಸಿಬಿ"):
+        assert [h.level for h in search(con, query, exact=True)] == [EXACT]

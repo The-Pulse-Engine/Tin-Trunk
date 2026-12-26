@@ -283,6 +283,7 @@ Added while v0.1 was built, on 26 December 2026.
 | Group or direct chat | The table `chats` does not store it | The importer contract does not give it, and nothing uses it |
 | Keys of a word | A word can have more than one key, if a language has its own rules | Tamil can join k and g without a change for other languages |
 | Database option | `--home` chooses the folder of the database, not the file | The tool can lock the whole folder, with the temporary files of SQLite |
+| New languages and old messages | A new rule or language does not change messages that are already in the database. This needs a solution before the first release. | The search key is written at import, and a second import skips known messages |
 | Time zone option | `--tz` takes an offset such as `+05:30` | Python on Windows has no list of time zone names, and a dependency only for this is not worth it |
 
 If the user forgets the password of an encrypted database, nobody can open it. The user must then import the exports again. The setup page must say this.

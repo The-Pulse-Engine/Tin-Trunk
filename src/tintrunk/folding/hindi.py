@@ -14,6 +14,9 @@ HINDI = Language(
         )
     ),
     vowels=dict(zip("अआइईउऊऋएऐओऔऑ", "a a i i u u ri e ai o au o".split(), strict=True)),
-    signs=dict(zip("ािीुूृेैोौॉंँ", "a i i u u ri e ai o au o n n".split(), strict=True)),
+    signs={
+        **dict(zip("ािीुूृेैोौॉंँ", "a i i u u ri e ai o au o n n".split(), strict=True)),
+        "ः": "",
+    },
     virama="्",
 )

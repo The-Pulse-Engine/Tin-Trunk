@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from tintrunk.folding import hinglish
 
-NASAL = "ंँಂ"  # these signs follow a vowel and do not replace it
+NASAL = "ंँಂःಃ"  # these signs follow a vowel and do not replace it
 NUKTA = "़"
 
 
@@ -15,7 +15,7 @@ class Language:
     name: str
     consonants: Mapping[str, str]
     vowels: Mapping[str, str]
-    signs: Mapping[str, str]  # vowel signs and nasal signs that follow a consonant
+    signs: Mapping[str, str]  # vowel signs and nasal signs that follow a consonant, "" if silent
     virama: str  # the sign that removes the vowel "a" from a consonant
     key: Callable[[str], str] = hinglish.key  # turns English letters into the search key
 

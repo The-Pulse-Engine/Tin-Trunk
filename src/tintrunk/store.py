@@ -1,6 +1,7 @@
 """The database: one SQLite file in a folder that only the user can read."""
 
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -72,12 +73,17 @@ def _make_private(home: Path) -> None:
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     if sys.platform == "win32":
         system = Path(os.environ["SYSTEMROOT"], "System32")
-        user = subprocess.run([system / "whoami.exe"], capture_output=True, text=True, check=True)
-        grant = f"{user.stdout.strip()}:(OI)(CI)F"
+        # The number of the account (SID), because a name can have letters that Windows prints wrong.
+        user = subprocess.run([system / "whoami.exe", "/user", "/nh"], capture_output=True)
+        sid = re.search(rb"S-1-[\d-]+", user.stdout)
+        if not sid:
+            raise TinTrunkError("Windows does not say which account this is")
+        grant = f"*{sid[0].decode()}:(OI)(CI)F"
         # The folder can have entries for other accounts, so /reset removes them first.
         for change in (["/reset"], ["/inheritance:r", "/grant:r", grant]):
             command = [str(system / "icacls.exe"), str(home), *change]
-            subprocess.run(command, capture_output=True, check=True)
+            if subprocess.run(command, capture_output=True).returncode:
+                raise TinTrunkError(f"Windows could not make the folder {home} private")
     else:
         home.chmod(0o700)
         os.close(os.open(home / FILE, os.O_CREAT | os.O_EXCL, 0o600))

@@ -43,15 +43,17 @@ def search(
     filters = filters or Filters()
     match = " ".join(f'"{t}"' for t in terms)
     hits = [Hit(EXACT, *row) for row in _find(con, "messages_fts", match, filters, limit)]
-    if exact or len(hits) >= limit:
+    if len(hits) >= limit:
         return hits
     match = " AND ".join("(" + " OR ".join(f'"{k}"' for k in fold_word(t)) + ")" for t in terms)
     known = {h.id for h in hits}
     # shortcut: levels 2 and 3 are sorted inside the newest rows only, not in the full history.
     rows = _find(con, "keys_fts", match, filters, limit * 10)
     others = [Hit(_level(terms, row[-1]), *row) for row in rows if row[0] not in known]
-    others.sort(key=lambda h: h.level)  # a stable sort, so the newest stay first
-    return (hits + others)[:limit]
+    if exact:
+        others = [h for h in others if h.level == EXACT]
+    # The index of the text cuts a word at an invisible joiner, so an exact word can be in others.
+    return sorted(hits + others, key=lambda h: (h.level, -h.sent_at))[:limit]
 
 
 def _find(
@@ -96,6 +98,8 @@ def _like(text: str) -> str:
 def _level(terms: list[str], body: str) -> int:
     """The level of the worst word decides."""
     found = [(w, fold_word(w)) for w in set(words(body))]
+    if all(any(w == term for w, _ in found) for term in terms):
+        return EXACT
     for term in terms:
         same_key = [w for w, keys in found if keys & fold_word(term)]
         if not any(_one_letter(spelling(term), spelling(w)) for w in same_key):

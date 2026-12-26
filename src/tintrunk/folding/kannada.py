@@ -14,6 +14,9 @@ KANNADA = Language(
         )
     ),
     vowels=dict(zip("ಅಆಇಈಉಊಋಎಏಐಒಓಔ", "a a i i u u ri e e ai o o au".split(), strict=True)),
-    signs=dict(zip("ಾಿೀುೂೃೆೇೈೊೋೌಂ", "a i i u u ri e e ai o o au n".split(), strict=True)),
+    signs={
+        **dict(zip("ಾಿೀುೂೃೆೇೈೊೋೌಂ", "a i i u u ri e e ai o o au n".split(), strict=True)),
+        "ಃ": "",
+    },
     virama="್",
 )
