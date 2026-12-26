@@ -8,12 +8,13 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from email import policy
+from email.header import decode_header
 from email.headerregistry import AddressHeader
 from email.message import EmailMessage, MIMEPart
 from email.parser import BytesParser
-from email.utils import parsedate_to_datetime
+from email.utils import parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 from typing import IO
 
@@ -27,7 +28,7 @@ READ_CHUNK = 64 << 10
 MESSAGE_IDS = re.compile(r"<[^<>\s]+>")
 REPLY_PREFIX = re.compile(r"^(?:(?:re|fw|fwd):\s*)+", re.IGNORECASE)
 QUOTE_INTRO = re.compile(r"^On .+ wrote:\s*$", re.IGNORECASE)
-ORIGINAL = re.compile(r"^-{2,}\s*(?:Original Message|Forwarded message)\s*-{2,}$", re.I)
+ORIGINAL = re.compile(r"^-{2,}\s*Original Message\s*-{2,}$", re.I)
 VOID_TAGS = frozenset(
     "area base br col embed hr img input link meta param source track wbr".split()
 )
@@ -107,28 +108,80 @@ def _records(file: IO[bytes], export: Export) -> Iterator[tuple[bytes, bytes]]:
             yield envelope, bytes(record)
 
 
+def _safe_text(text: str) -> str:
+    """Decode parser surrogate escapes before storing text in SQLite."""
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        try:
+            raw = text.encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:
+            return text.encode("utf-8", "replace").decode("utf-8")
+        try:
+            return raw.decode("utf-8")
+        except UnicodeError:
+            # Preserve normal Unicode alongside isolated legacy bytes.
+            return "".join(
+                bytes([ord(c) - 0xDC00]).decode("windows-1252", "replace")
+                if 0xDC80 <= ord(c) <= 0xDCFF
+                else c
+                for c in text
+            )
+
+
+def _raw_header(mail: EmailMessage, name: str) -> str:
+    return next((value for key, value in mail.raw_items() if key.lower() == name.lower()), "")
+
+
+def _decoded_header(mail: EmailMessage, name: str) -> str:
+    """Prefer the header registry; recover raw/encoded words if it cannot parse."""
+    try:
+        return _safe_text(str(mail.get(name, ""))).strip()
+    except (ValueError, UnicodeError, IndexError, TypeError):
+        raw = _safe_text(_raw_header(mail, name))
+        try:
+            parts = decode_header(raw)
+            return "".join(
+                part if isinstance(part, str) else _decode_bytes(part, charset)
+                for part, charset in parts
+            ).strip()
+        except (ValueError, UnicodeError, IndexError, TypeError):
+            return raw.strip()
+
+
 def _date(mail: EmailMessage, envelope: bytes) -> datetime | None:
-    for value in (
-        str(mail.get("Date", "")),
-        envelope.decode("ascii", "replace").split(None, 2)[-1],
+    date = _decoded_header(mail, "Date")
+    for value, is_header in (
+        (date, True),
+        (envelope.decode("ascii", "replace").split(None, 2)[-1], False),
     ):
         try:
-            return parsedate_to_datetime(value)
-        except (ValueError, TypeError, OverflowError):
+            parsed = parsedate_to_datetime(value)
+            # RFC 5322 -0000 denotes UTC with unknown local offset. Never ask
+            # the OS for a local timestamp of this (possibly pre-1970) date.
+            if is_header and parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            return parsed
+        except (ValueError, TypeError, OverflowError, OSError):
             continue
     return None
+
+
+def _decode_bytes(payload: bytes, charset: str | None) -> str:
+    for encoding in (charset or "utf-8", "utf-8"):
+        try:
+            return payload.decode(encoding)
+        except (LookupError, UnicodeError, ValueError):
+            continue
+    return payload.decode("windows-1252", errors="replace")
 
 
 def _decode(part: MIMEPart) -> str:
     payload = part.get_payload(decode=True)
     if not isinstance(payload, bytes):
         return ""
-    for encoding in (part.get_content_charset() or "utf-8", "utf-8"):
-        try:
-            return payload.decode(encoding)
-        except (LookupError, UnicodeError):
-            continue
-    return payload.decode("windows-1252", errors="replace")
+    return _decode_bytes(payload, part.get_content_charset())
 
 
 def _unquote(text: str) -> str:
@@ -203,28 +256,38 @@ def _title(con: sqlite3.Connection, root: str, subject: str) -> str:
     return title
 
 
-def _stage(con: sqlite3.Connection, mail: EmailMessage, raw: bytes, date: datetime) -> None:
-    ids = _ids(mail.get("Message-ID"))
+def _stage(
+    mail: EmailMessage, raw: bytes, date: datetime
+) -> tuple[tuple[str, str | None, str], tuple[str, str, str, str, str, str | None, str | None]]:
+    # The stdlib structured Message-ID parser can raise on broken IDs.
+    # Extract opaque IDs from raw headers; they are never interpreted as addresses.
+    ids = _ids(_safe_text(_raw_header(mail, "Message-ID")))
     source_id = ids[0] if ids else None
     key = source_id or "unknown:" + hashlib.sha256(raw).hexdigest()
-    references = [ref for ref in _ids(mail.get("References")) if ref != key]
-    replies = [ref for ref in _ids(mail.get("In-Reply-To")) if ref != key]
+    references = [ref for ref in _ids(_safe_text(_raw_header(mail, "References"))) if ref != key]
+    replies = [ref for ref in _ids(_safe_text(_raw_header(mail, "In-Reply-To"))) if ref != key]
     reply = (replies or references)[-1] if replies or references else None
     parent = references[0] if references else reply
-    subject = str(mail.get("Subject", "")).strip()
-    header = mail.get("From")
-    if isinstance(header, AddressHeader) and header.addresses:
-        address = header.addresses[0]
-        sender = address.display_name or address.addr_spec
-    else:
-        sender = str(header or "").strip() or "(unknown sender)"
-    text = _body(mail)
+    subject = _decoded_header(mail, "Subject")
+    sender = ""
+    try:
+        header = mail.get("From")
+        if isinstance(header, AddressHeader) and header.addresses:
+            address = header.addresses[0]
+            sender = _safe_text(address.display_name or address.addr_spec)
+    except (ValueError, UnicodeError, IndexError, TypeError):
+        pass
+    if not sender:
+        header_text = _decoded_header(mail, "From")
+        try:
+            name, parsed_address = parseaddr(header_text)
+            sender = name or parsed_address or header_text
+        except (ValueError, UnicodeError, IndexError, TypeError):
+            sender = header_text
+    sender = _safe_text(sender).strip() or "(unknown sender)"
+    text = _safe_text(_body(mail))
     body = "\n\n".join(part for part in (subject, text) if part)
-    con.execute("INSERT OR IGNORE INTO links VALUES (?, ?, ?, NULL)", (key, parent, subject))
-    con.execute(
-        "INSERT INTO emails VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (key, sender, date.isoformat(), subject, body, source_id, reply),
-    )
+    return (key, parent, subject), (key, sender, date.isoformat(), subject, body, source_id, reply)
 
 
 class Mbox:
@@ -248,12 +311,27 @@ class Mbox:
                     continue
                 with export.open(name) as file:
                     for envelope, raw in _records(file, export):
-                        mail = BytesParser(policy=policy.default).parsebytes(raw)
-                        date = _date(mail, envelope)
-                        if date is None:
-                            export.skipped["emails without valid dates"] += 1
+                        try:
+                            mail = BytesParser(policy=policy.default).parsebytes(raw)
+                            date = _date(mail, envelope)
+                            if date is None:
+                                export.skipped["emails without valid dates"] += 1
+                                continue
+                            # Validate before insertion so a bad local timestamp
+                            # cannot abort the later pipeline on Windows.
+                            date.timestamp()
+                            link, email = _stage(mail, raw, date)
+                        except MemoryError:
+                            raise
+                        except Exception:
+                            # Email parsing is untrusted; a malformed record must
+                            # not discard the good ones or disclose private text.
+                            export.skipped["malformed emails"] += 1
                             continue
-                        _stage(con, mail, raw, date)
+                        # Database/IO errors are not message defects: propagate
+                        # them rather than reporting a misleading partial success.
+                        con.execute("INSERT OR IGNORE INTO links VALUES (?, ?, ?, NULL)", link)
+                        con.execute("INSERT INTO emails VALUES (?, ?, ?, ?, ?, ?, ?)", email)
             con.commit()
             for key, sender, date, subject, body, source_id, reply in con.execute(
                 "SELECT key, sender, date, subject, body, source_id, reply"

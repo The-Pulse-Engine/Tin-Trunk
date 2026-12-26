@@ -27,6 +27,7 @@ All tests are in `tests/test_safety.py`, if the table does not name another file
 - **Administrators.** An administrator of the computer can read every file.
 - **The export file.** It stays where you saved it, with all messages. Delete it yourself after the import.
 - **Deleted data on the disk.** `forget` removes the text from the database file. Old copies can stay in a backup or in free space on the disk. While it works, SQLite uses a temporary file in the temporary folder of your account and then deletes it.
+- **Email import.** While resolving threads, SQLite can write email text to a temporary file on disk. The staging database is deleted on close, but old copies can remain in free space or backups.
 - **Names in errors.** An error shows the name of the export file, and WhatsApp puts the name of the chat in it.
 - **The link of the web page.** It contains the session token. Other programs of your account can see it while the browser starts.
 - **Names after `forget --person`.** If the chat still has messages of another person, the name of the chat and of the export file stay. Use `tintrunk forget <chat>` to remove them.

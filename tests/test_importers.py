@@ -182,3 +182,75 @@ def test_mbox_bad_envelope_does_not_report_private_content(
     with pytest.raises(TinTrunkError, match="mail.mbox:") as error:
         pipeline.add(con, path)
     assert "SECRET" not in str(error.value)
+
+
+def test_mbox_malformed_messages_do_not_abort_import(
+    tmp_path: Path, con: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from email.parser import BytesParser
+
+    from tintrunk.importers.mbox import Mbox
+
+    def record(
+        sender: bytes,
+        message_id: bytes,
+        *,
+        date: bytes = b"Fri, 14 Mar 2025 21:09:00 +0000",
+        charset: bytes = b"utf-8",
+        body: bytes = b"Text",
+    ) -> bytes:
+        return (
+            b"From sender@example.invalid Fri Mar 14 21:09:00 2025\n"
+            b"From: "
+            + sender
+            + b"\nMessage-ID: "
+            + message_id
+            + b"\nDate: "
+            + date
+            + b"\nSubject: Sample\n"
+            b'Content-Type: text/plain; charset="' + charset + b'"\n\n' + body + b"\n\n"
+        )
+
+    records = [
+        record(b"Jos\xe9 <j@x.invalid>", b"<latin@x.invalid>"),
+        record("हिंदी <h@x.invalid>".encode(), b"<hindi@x.invalid>"),
+        record(b"=?utf-8?B?6Q==?= <a@x.invalid>", b"<encoded@x.invalid>"),
+        record(b"Asha <a@x.invalid>", b"<[abc.def@x.y-z]>"),
+        record(
+            b"Asha <a@x.invalid>", b"<nul@x.invalid>", charset=b"utf-8\x00", body="café".encode()
+        ),
+        record(b"Asha <a@x.invalid>", b"<old@x.invalid>", date=b"Wed, 01 Jan 1969 00:00:00 -0000"),
+        record(b"Asha <a@x.invalid>", b"<broken@x.invalid>", body=b"forced parser failure"),
+        record(
+            b"Asha <a@x.invalid>",
+            b"<forward@x.invalid>",
+            body=b"Cover note\n---------- Forwarded message ---------\nKeep this text\n"
+            b"-----Original Message-----\nDrop this quote",
+        ),
+        record(b"Asha <a@x.invalid>", b"<good@x.invalid>", body=b"Last good email"),
+    ]
+    original = BytesParser.parsebytes
+
+    def parse(self: BytesParser, raw: bytes, headersonly: bool = False):  # type: ignore[no-untyped-def]
+        if b"forced parser failure" in raw:
+            raise RuntimeError("invented parsing error")
+        return original(self, raw, headersonly=headersonly)
+
+    monkeypatch.setattr(BytesParser, "parsebytes", parse)
+    path = tmp_path / "mail.mbox"
+    path.write_bytes(b"".join(records))
+    with Export(path) as export:
+        got = list(Mbox().read(export))
+        assert export.skipped["malformed emails"] == 1
+    assert len(got) == 8
+    assert [m.sender for m in got[:3]] == ["José", "हिंदी", "é"]
+    assert got[3].source_id == "<[abc.def@x.y-z]>"
+    assert got[4].body.endswith("café")
+    assert got[5].sent_at.isoformat() == "1969-01-01T00:00:00+00:00"
+    assert got[6].body.endswith(
+        "Cover note\n---------- Forwarded message ---------\nKeep this text"
+    )
+    assert got[7].body.endswith("Last good email")
+    summary = pipeline.add(con, path)
+    assert summary.added == 8
+    assert summary.skipped["malformed emails"] == 1
