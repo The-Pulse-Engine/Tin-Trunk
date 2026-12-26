@@ -90,6 +90,6 @@ Tests need chats, and real chats are private. `trunkgen` makes fake ones in the 
 
 **Is the database encrypted?** No. [`threat-model.md`](threat-model.md) says what this means for you.
 
-**Why SQLite?** It is one file with no server, it comes with Python, and it finds a word in 1 million messages in a few milliseconds.
+**Why SQLite?** It is one file with no server, it comes with Python, and it usually finds a word in 1 million messages in a few milliseconds.
 
 **Why does it not log in to WhatsApp?** You give it an export file. So it never needs a password, and it cannot send anything as you.
