@@ -114,6 +114,7 @@ For your own chats, leave `--home` out. To get an export in WhatsApp, open a cha
 | --- | --- |
 | `tintrunk add <file or folder>` | Import an export. `--tz +05:30` sets the time zone of the phone, if it is not the one of your computer. |
 | `tintrunk find <words>` | Search. Filters: `--from`, `--chat`, `--app`, `--after`, `--before`. `--exact` hides other spellings. |
+| `tintrunk find rent --csv rent.csv` | Save up to 50 hits for a spreadsheet. Change the count with `--limit`. Add `--force` to replace an existing file. |
 | `tintrunk open` | Search in your browser. Click a result to see up to ten messages on each side in the same chat. Select Show more to expand both sides again. |
 | `tintrunk list` | Show the imported chats |
 | `tintrunk people merge "Asha" "asha.r"` | Join two full names. If a name matches several people, choose by app. |

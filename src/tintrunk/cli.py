@@ -1,6 +1,7 @@
 """The command line."""
 
 import argparse
+import csv
 import re
 import sqlite3
 import sys
@@ -58,6 +59,15 @@ def _parser() -> argparse.ArgumentParser:
     find.add_argument("--before", metavar="DATE", help="before this day")
     find.add_argument("--exact", action="store_true", help="do not show other spellings")
     find.add_argument("--limit", type=int, default=50)
+    find.add_argument(
+        "--csv",
+        type=Path,
+        metavar="FILE",
+        help="write the first 50 hits or --limit hits to a CSV file",
+    )
+    find.add_argument(
+        "--force", action="store_true", help="allow --csv to replace an existing file"
+    )
     find.set_defaults(run=_find)
 
     commands.add_parser("list", help="show the imported chats").set_defaults(run=_list)
@@ -105,6 +115,17 @@ def _find(con: sqlite3.Connection, args: argparse.Namespace) -> int:
         pipeline.parse_day(args.before) if args.before else None,
     )
     hits = search(con, args.query, filters, exact=args.exact, limit=max(1, args.limit))
+    if args.csv:
+        with args.csv.open("w" if args.force else "x", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["date", "app", "chat", "sender", "text"])
+            for hit in hits:
+                when = datetime.fromtimestamp(hit.sent_at / 1000).strftime("%Y-%m-%d %H:%M")
+                cells = (when, hit.app, hit.chat, hit.sender, hit.body)
+                writer.writerow(
+                    "'" + c if c.lstrip().startswith(("=", "+", "-", "@")) else c for c in cells
+                )
+        return 0
     others = False
     for hit in hits:
         if hit.level != EXACT and not others:
