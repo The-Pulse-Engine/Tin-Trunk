@@ -33,11 +33,19 @@ A ZIP file can be a trap. A small one can unpack to a huge amount of data, or it
 
 ### The importers: `importers/`
 
-Each app has one file. An importer knows only the format of its app. It knows nothing about the database.
+Each app has one file. An importer knows only the format of its app. It does not write to the main database.
 
 The WhatsApp file is plain text. A line that starts with a date is a new message. A line without a date is a part of the message before it.
 
 The Instagram file has broken text: `कल` looks like `à¤à¤²`. The app wrote each byte as its own letter. The function `fix_text` joins the bytes again.
+
+The email importer reads mbox records through `Export.open`. It extracts each
+email's subject, plain text or HTML text, sender, date and message IDs. A
+temporary SQLite database holds the parsed messages and reply links, so a
+reply can appear before its parent without keeping the entire mailbox in
+Python memory. The temporary database is closed and discarded after import.
+Thread titles use the root subject plus a short ID; if the root is absent,
+the first available subject is used.
 
 ### The spelling: `folding/`
 

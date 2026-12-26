@@ -44,9 +44,10 @@ Many homes in India have a tin trunk full of old letters. Tin Trunk is the same 
 | --- | --- | --- |
 | WhatsApp | Text file or ZIP, with dates such as 14/03/25 (day first) | Works |
 | Instagram | JSON | Works |
-| Telegram, Discord, Slack, Messenger, SMS, Google Chat, email | | Open issues. [You can add one](docs/add-an-importer.md). |
+| Email | Mbox file, folder or ZIP | Works |
+| Telegram, Discord, Slack, Messenger, SMS, Google Chat | | Open issues. [You can add one](docs/add-an-importer.md). |
 
-The two importers follow public descriptions of the formats and are tested with fake chats. If your own export does not work, open an issue and describe the format with invented messages.
+The importers follow public descriptions of the formats and are tested with fake chats. If your own export does not work, open an issue and describe the format with invented messages.
 
 ## How it works
 
@@ -107,6 +108,23 @@ Other spellings
 ```
 
 For your own chats, leave `--home` out. To get an export in WhatsApp, open a chat and choose **Export chat** in its menu. On Instagram, choose **Download your information** in the settings, with the format JSON.
+
+### Import email
+
+```sh
+tintrunk add mail.mbox
+tintrunk find "meeting" --app email
+```
+
+Mbox imports the subject and the text of emails, groups replies by their message
+IDs and includes a short thread ID in the chat title. Plain text takes priority
+over HTML; common quoted replies and attachments are omitted, and no remote
+images or links are loaded. Unknown character sets fall back to UTF-8 or Windows-1252.
+
+An mbox may contain many emails, but each record is limited to 16 MiB and 300,000
+lines. Larger records are reported as skipped. Quoted-text removal relies on
+common markers; unusual reply layouts may retain some old text. Tests use
+synthetic mbox files, not a live Gmail or Thunderbird export.
 
 ## Commands
 

@@ -5,13 +5,18 @@
 Each app has one function that takes invented messages and returns the files of an export.
 """
 
+import hashlib
 import io
 import json
 import random
+import re
 import sys
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
+from email.policy import SMTP
+from email.utils import format_datetime
 from pathlib import Path
 
 Line = tuple[datetime, str, str]  # time, sender, text
@@ -78,6 +83,42 @@ def instagram(chat: str, lines: list[Line]) -> dict[str, bytes]:
     return {name: json.dumps(data).encode()}
 
 
+def email_message(
+    line: Line, subject: str, message_id: str, references: tuple[str, ...] = ()
+) -> EmailMessage:
+    """An invented email, suitable for an mbox record."""
+    when, sender, body = line
+    mail = EmailMessage()
+    mail["From"] = f"{sender} <{sender.lower().replace(' ', '.')}@example.invalid>"
+    mail["Date"] = format_datetime(when)
+    mail["Subject"] = subject
+    mail["Message-ID"] = message_id
+    mail["X-Trunkgen"] = "trunkgen"
+    if references:
+        mail["References"] = " ".join(references)
+        mail["In-Reply-To"] = references[-1]
+    mail.set_content(body)
+    return mail
+
+
+def mbox_record(mail: EmailMessage) -> bytes:
+    """Render an mboxrd record, including escaping body lines starting with From."""
+    data = mail.as_bytes(policy=SMTP.clone(linesep="\n"))
+    data = re.sub(rb"(?m)^(>*From )", rb">\1", data)
+    return b"From synthetic@example.invalid Fri Mar 14 21:05:00 2025\n" + data + b"\n"
+
+
+def mbox(chat: str, lines: list[Line]) -> dict[str, bytes]:
+    records: list[bytes] = []
+    chat_id = hashlib.sha256(chat.encode()).hexdigest()[:16]
+    root = f"<{chat_id}-0@example.invalid>"
+    for i, line in enumerate(lines):
+        message_id = f"<{chat_id}-{i}@example.invalid>"
+        mail = email_message(line, "Re: " + chat if i else chat, message_id, (root,) if i else ())
+        records.append(mbox_record(mail))
+    return {"mail.mbox": b"".join(records)}
+
+
 SYLLABLES = (
     "ka kha ga cha ja ta da na pa ba ma ya ra la va sha sa ha ki ku ke ko mi mu me mo ni".split()
 )
@@ -106,7 +147,8 @@ def main() -> None:
     }
     for name, files in samples.items():
         (folder / name).write_bytes(zipped(files))
-    print(f"wrote {len(samples)} fake exports to {folder}")
+    (folder / "mail.mbox").write_bytes(mbox("Family", CHAT)["mail.mbox"])
+    print(f"wrote {len(samples) + 1} fake exports to {folder}")
 
 
 if __name__ == "__main__":
