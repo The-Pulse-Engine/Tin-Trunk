@@ -73,7 +73,7 @@ def _make_private(home: Path) -> None:
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     if sys.platform == "win32":
         system = Path(os.environ["SYSTEMROOT"], "System32")
-        # The number of the account (SID), because a name can have letters that Windows prints wrong.
+        # The account number (SID), because Windows can print the letters of a name wrong.
         user = subprocess.run([system / "whoami.exe", "/user", "/nh"], capture_output=True)
         sid = re.search(rb"S-1-[\d-]+", user.stdout)
         if not sid:

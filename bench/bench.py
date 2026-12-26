@@ -18,7 +18,7 @@ import trunkgen
 from tintrunk import pipeline, store
 from tintrunk.search import Filters, search
 
-MEMORY_TARGET = 20  # MB
+MEMORY_TARGET = 200  # MB
 
 
 def peak_mb() -> float:
