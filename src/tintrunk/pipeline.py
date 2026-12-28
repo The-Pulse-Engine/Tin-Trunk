@@ -11,6 +11,7 @@ from datetime import datetime, tzinfo
 from itertools import islice
 from pathlib import Path
 
+from tintrunk import substring
 from tintrunk.errors import TinTrunkError
 from tintrunk.export import Export
 from tintrunk.folding import fold
@@ -90,7 +91,7 @@ def _write(
             batch,
         )
         summary.read += len(batch)
-    for table, column in (("messages_fts", "body"), ("keys_fts", "search_key")):
+    for table, column in substring.indexes(con):
         con.execute(
             f"INSERT INTO {table} (rowid, {column}) SELECT id, {column} FROM messages WHERE id > ?",
             (last,),

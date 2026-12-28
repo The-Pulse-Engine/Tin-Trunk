@@ -87,12 +87,13 @@ function show(hits) {
   $("results").replaceChildren();
   $("message").textContent = hits.length ? hits.length + " messages" : "No message found.";
   let list;
-  let others = false;
+  let heading = "";
   for (const hit of hits) {
-    if (hit.level > 1 && !others) {
-      others = true;
+    const section = hit.level === 4 ? "Parts of words" : "Other spellings";
+    if (hit.level > 1 && section !== heading) {
+      heading = section;
       list = null;
-      add($("results"), "h2", "Other spellings");
+      add($("results"), "h2", heading);
     }
     list = list || add($("results"), "ol", "");
     result(list, hit);

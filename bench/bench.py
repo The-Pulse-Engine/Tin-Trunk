@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 
 import trunkgen
 
-from tintrunk import pipeline, store
+from tintrunk import pipeline, store, substring
 from tintrunk.search import Filters, search
 
 MEMORY_TARGET = 200  # MB
@@ -53,12 +53,16 @@ def peak_mb() -> float:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--messages", type=int, default=100_000)
-    count = parser.parse_args().messages
+    parser.add_argument("--substring", action="store_true", help="enable part-of-word search")
+    args = parser.parse_args()
+    count = args.messages
     with tempfile.TemporaryDirectory() as folder:
         export = Path(folder, "WhatsApp Chat with Bench.txt")
         with export.open("w", encoding="utf-8", newline="\n") as file:
             file.writelines(map(trunkgen.whatsapp_line, trunkgen.many(count)))
         con = store.connect(Path(folder, "home"))
+        if args.substring:
+            substring.enable(con)
 
         start = time.perf_counter()
         first = pipeline.add(con, export)

@@ -2,6 +2,7 @@
 
 import sqlite3
 
+from tintrunk import substring
 from tintrunk.errors import TinTrunkError
 
 
@@ -59,7 +60,7 @@ def forget(con: sqlite3.Connection, where: str, id: int) -> None:
         )
         # The name of an export file often has the name of the chat in it.
         con.execute("DELETE FROM imports WHERE id NOT IN (SELECT import_id FROM messages)")
-        for table in ("messages_fts", "keys_fts"):
+        for table, _ in substring.indexes(con):
             con.execute(f"INSERT INTO {table} ({table}) VALUES ('rebuild')")
         con.execute("COMMIT")
     except BaseException:

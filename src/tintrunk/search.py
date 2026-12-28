@@ -3,9 +3,10 @@
 import sqlite3
 from dataclasses import dataclass
 
+from tintrunk import substring
 from tintrunk.folding import fold_word, spelling, words
 
-EXACT, CLOSE, OTHER = 1, 2, 3  # the three levels of a result
+EXACT, CLOSE, OTHER, PARTIAL = 1, 2, 3, 4
 
 
 @dataclass(frozen=True)
@@ -53,14 +54,32 @@ def search(
     if exact:
         others = [h for h in others if h.level == EXACT]
     # The index of the text cuts a word at an invisible joiner, so an exact word can be in others.
-    return sorted(hits + others, key=lambda h: (h.level, -h.sent_at))[:limit]
+    hits = sorted(hits + others, key=lambda h: (h.level, -h.sent_at))[:limit]
+    if (
+        exact
+        or len(hits) >= limit
+        or not any(len(t) >= 3 for t in terms)
+        or not substring.enabled(con)
+    ):
+        return hits
+
+    # The trigram tokenizer cannot match short terms. Require those as whole words.
+    parts = " ".join(f'"{t}"' for t in terms if len(t) >= 3)
+    short = " ".join(f'"{t}"' for t in terms if len(t) < 3)
+    known = {h.id for h in hits}
+    rows = _find(con, "parts_fts", parts, filters, limit, short)
+    hits.extend(Hit(PARTIAL, *row) for row in rows if row[0] not in known)
+    return hits[:limit]
 
 
 def _find(
-    con: sqlite3.Connection, table: str, match: str, filters: Filters, limit: int
+    con: sqlite3.Connection, table: str, match: str, filters: Filters, limit: int, short: str = ""
 ) -> list[tuple[int, str, str, str, int, str]]:
     where = [f"{table} MATCH ?"]
     params: list[object] = [match]
+    if short:
+        where.append("m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
+        params.append(short)
     if filters.sender:
         where.append(
             "m.alias_id IN (SELECT id FROM aliases WHERE person_id IN"

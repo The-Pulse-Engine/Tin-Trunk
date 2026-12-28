@@ -133,7 +133,10 @@ synthetic mbox files, not a live Gmail or Thunderbird export.
 | Command | What it does |
 | --- | --- |
 | `tintrunk add <file or folder>` | Import an export. `--tz +05:30` sets the time zone of the phone, if it is not the one of your computer. |
-| `tintrunk find <words>` | Search. Filters: `--from`, `--chat`, `--app`, `--after`, `--before`. `--exact` hides other spellings. |
+| `tintrunk find <words>` | Search. Filters: `--from`, `--chat`, `--app`, `--after`, `--before`. `--exact` shows only exact whole words. |
+| `tintrunk substring status` | Check whether part-of-word search is on. It starts off. |
+| `tintrunk substring on` | Estimate the extra space and ask before indexing existing and future messages. |
+| `tintrunk substring off` | Remove the extra index and compact the database. |
 | `tintrunk find rent --csv rent.csv` | Save up to 50 hits for a spreadsheet. Change the count with `--limit`. Add `--force` to replace an existing file. |
 | `tintrunk open` | Search in your browser. Press `?` there to see the keyboard shortcuts. Click a result to see up to ten messages on each side in the same chat. Select Show more to expand both sides again. |
 | `tintrunk list` | Show the imported chats |
@@ -141,6 +144,11 @@ synthetic mbox files, not a live Gmail or Thunderbird export.
 | `tintrunk people split` | Undo the most recent merge. Repeat to undo earlier merges in reverse order. |
 | `tintrunk forget <chat>` | Delete a chat from the database. `--person` deletes a person. |
 | `tintrunk importers` | List the supported apps |
+
+With part-of-word search on, `tintrunk find estau` finds `restaurant` too.
+The command line and web page show these matches after whole words and other
+spellings. One- and two-character terms still need a whole word. The extra
+index needs SQLite 3.34 or later and can make searches slower.
 
 After a merge, `tintrunk find meeting --from Asha` searches both names, including later
 imports. Messages keep their original sender names. Forgetting a person deletes messages

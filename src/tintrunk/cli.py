@@ -9,10 +9,10 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from tintrunk import __version__, forget, people, pipeline, store
+from tintrunk import __version__, forget, people, pipeline, store, substring
 from tintrunk.errors import TinTrunkError
 from tintrunk.importers import IMPORTERS
-from tintrunk.search import EXACT, Filters, search
+from tintrunk.search import EXACT, PARTIAL, Filters, search
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,7 +57,7 @@ def _parser() -> argparse.ArgumentParser:
     find.add_argument("--app", default="", help="for example whatsapp")
     find.add_argument("--after", metavar="DATE", help="on this day or later, such as 2025-01-31")
     find.add_argument("--before", metavar="DATE", help="before this day")
-    find.add_argument("--exact", action="store_true", help="do not show other spellings")
+    find.add_argument("--exact", action="store_true", help="only show exact whole words")
     find.add_argument("--limit", type=int, default=50)
     find.add_argument(
         "--csv",
@@ -70,6 +70,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     find.set_defaults(run=_find)
 
+    parts = commands.add_parser("substring", help="manage part-of-word search")
+    parts.add_argument("action", choices=("on", "off", "status"))
+    parts.set_defaults(run=_substring)
     commands.add_parser("list", help="show the imported chats").set_defaults(run=_list)
 
     person = commands.add_parser("people", help="manage names for the same person")
@@ -106,6 +109,23 @@ def _add(con: sqlite3.Connection, args: argparse.Namespace) -> int:
     return 0
 
 
+def _substring(con: sqlite3.Connection, args: argparse.Namespace) -> int:
+    if args.action == "on" and not substring.enabled(con):
+        pages = con.execute("PRAGMA page_count").fetchone()[0]
+        size = pages * con.execute("PRAGMA page_size").fetchone()[0]
+        print(f"The index may double the database size (about {size / 1024:,.0f} KiB extra).")
+        try:
+            answer = input("Type yes to build the index: ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() == "yes":
+            substring.enable(con)
+    elif args.action == "off":
+        substring.disable(con)
+    print("Part-of-word search is on." if substring.enabled(con) else "Part-of-word search is off.")
+    return 0
+
+
 def _find(con: sqlite3.Connection, args: argparse.Namespace) -> int:
     filters = Filters(
         args.sender,
@@ -126,11 +146,12 @@ def _find(con: sqlite3.Connection, args: argparse.Namespace) -> int:
                     "'" + c if c.lstrip().startswith(("=", "+", "-", "@")) else c for c in cells
                 )
         return 0
-    others = False
+    heading = ""
     for hit in hits:
-        if hit.level != EXACT and not others:
-            others = True
-            print("\nOther spellings\n")
+        section = "Parts of words" if hit.level == PARTIAL else "Other spellings"
+        if hit.level != EXACT and section != heading:
+            heading = section
+            print(f"\n{heading}\n")
         when = datetime.fromtimestamp(hit.sent_at / 1000).strftime("%Y-%m-%d %H:%M")
         print(printable(f"{when}  {hit.app}  {hit.chat}  {hit.sender}: {hit.body}"))
     if not hits:

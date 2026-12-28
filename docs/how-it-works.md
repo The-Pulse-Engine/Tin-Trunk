@@ -55,10 +55,12 @@ The key is strong, so it also joins different words. `kam` (less) and `kaam` (wo
 
 ### The search: `search.py`
 
-The search looks two times:
+The search checks these indexes in order.
 
 1. In the text, for the exact words. These results come first.
 2. In the keys, for other spellings. A result that differs in one letter comes before the rest.
+3. If you turn on part-of-word search, in a trigram index of the original text.
+   It indexes runs of three characters, so shorter words still use the whole-word index.
 
 SQLite, the database, has a part for full-text search named FTS5. It works like the index at the end of a book: it knows for each word where it is. So it does not read all messages.
 
