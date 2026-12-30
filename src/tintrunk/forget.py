@@ -28,6 +28,11 @@ def find_person(con: sqlite3.Connection, name: str, app: str = "") -> int:
 def _one(rows: list[tuple[int, str]], what: str) -> int:
     ids = {row[0] for row in rows}
     if not ids:
+        if what == "person":
+            raise TinTrunkError(
+                "no person has exactly this name, "
+                "use the full name as tintrunk find shows it"
+            )
         raise TinTrunkError(f"no {what} has exactly this name, see tintrunk list")
     if len(ids) > 1:
         apps = ", ".join(sorted(row[1] for row in rows))
