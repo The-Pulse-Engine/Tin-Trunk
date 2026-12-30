@@ -155,3 +155,4 @@ If the app has no message ID, leave `source_id` out. The core then compares the 
 - [`whatsapp.py`](../src/tintrunk/importers/whatsapp.py): a text file, messages with many lines, no time zone and no ID
 - [`instagram.py`](../src/tintrunk/importers/instagram.py): many JSON files, and text with broken encoding
 - [`telegram.py`](../src/tintrunk/importers/telegram.py): one JSON file that is too large to load at once
+- [`sms.py`](../src/tintrunk/importers/sms.py): one XML file, read with a parser that forgets each message after its use

@@ -47,7 +47,8 @@ Many homes in India have a tin trunk full of old letters. Tin Trunk is the same 
 | Google Chat | Google Takeout ZIP | Works |
 | Email | Mbox file, folder or ZIP | Works |
 | Telegram | JSON file, folder or ZIP from Telegram Desktop | Works |
-| Discord, Slack, Messenger, SMS | | Open issues. [You can add one](docs/add-an-importer.md). |
+| SMS | XML file or ZIP from the Android app SMS Backup & Restore, without MMS | Works |
+| Discord, Slack, Messenger | | Open issues. [You can add one](docs/add-an-importer.md). |
 
 The importers follow public descriptions of the formats and are tested with fake chats. If your own export does not work, open an issue and describe the format with invented messages.
 
@@ -109,7 +110,7 @@ Other spellings
 2025-03-14 21:06  whatsapp  Asha  Ravi: haan, kal milthe hai
 ```
 
-For your own chats, leave `--home` out. To get an export in WhatsApp, open a chat and choose **Export chat** in its menu. On Instagram, choose **Download your information** in the settings, with the format JSON. In Telegram Desktop, open a chat and choose **Export chat history**, or choose **Export Telegram data** in the settings for all chats. Select the format JSON. For Google Chat, download a Google Takeout archive with Google Chat in it. The other products in the archive are ignored. To import its mail too, unpack the archive and add the `.mbox` file.
+For your own chats, leave `--home` out. To get an export in WhatsApp, open a chat and choose **Export chat** in its menu. On Instagram, choose **Download your information** in the settings, with the format JSON. In Telegram Desktop, open a chat and choose **Export chat history**, or choose **Export Telegram data** in the settings for all chats. Select the format JSON. For SMS, use the Android app SMS Backup & Restore, turn on **Add contact names** and make a backup without a password. For Google Chat, download a Google Takeout archive with Google Chat in it. The other products in the archive are ignored. To import its mail too, unpack the archive and add the `.mbox` file.
 
 ### Import email
 

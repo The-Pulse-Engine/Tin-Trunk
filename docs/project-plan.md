@@ -10,7 +10,7 @@ The problem: a person remembers a message but not the app. The message can be in
 
 **In scope for v0.1**
 
-- WhatsApp and Instagram chat exports. Telegram was added later.
+- WhatsApp and Instagram chat exports. Telegram and SMS were added later.
 - One search box for all chats
 - Search in Kannada, Hindi and other scripts
 - Search that accepts different Hinglish spellings

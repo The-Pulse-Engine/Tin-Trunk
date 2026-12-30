@@ -12,7 +12,7 @@ import trunkgen
 from tintrunk import pipeline
 from tintrunk.errors import TinTrunkError
 from tintrunk.export import Export
-from tintrunk.importers import IMPORTERS, Message, telegram
+from tintrunk.importers import IMPORTERS, Message, sms, telegram
 
 
 def read(tmp_path: Path, name: str, files: dict[str, bytes]) -> tuple[str, list[Message]]:
@@ -231,6 +231,57 @@ def test_google_chat_second_import_adds_nothing(con: sqlite3.Connection, tmp_pat
     path.write_bytes(trunkgen.zipped(trunkgen.google_chat("Ravi", trunkgen.CHAT)))
     assert pipeline.add(con, path).added == len(trunkgen.CHAT)
     assert pipeline.add(con, path).added == 0
+
+
+@pytest.mark.parametrize("chunk", [1, sms.CHUNK])  # 1 cuts the file at each byte
+def test_sms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chunk: int) -> None:
+    monkeypatch.setattr(sms, "CHUNK", chunk)
+    lines = [*trunkgen.CHAT, (trunkgen.START, "Ravi", 'ok 😀😀 & "bye"')]
+    name, got = read(tmp_path, "x.zip", trunkgen.sms("Ravi 🌻", lines))
+    assert (name, {m.chat for m in got}) == ("sms", {"Ravi 🌻"})
+    owner = {"Asha": "Me", "Ravi": "Ravi 🌻"}
+    assert texts(got) == [(owner[who], text) for _, who, text in lines]
+    assert got[0].sent_at == trunkgen.START
+
+
+@pytest.mark.parametrize("chunk", [1, sms.CHUNK])
+def test_sms_unusual_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chunk: int) -> None:
+    monkeypatch.setattr(sms, "CHUNK", chunk)
+    rows = (
+        '<sms address="AX-BANK" date="1000" type="1" body="a&#55357;b&#0;c"'
+        ' contact_name="(Unknown)"/>'
+        '<sms address="AX-BANK" date="2000" type="1" body="no name"/>'
+        '<sms address="AX-BANK" date="3000" type="3" body="a draft"/>'
+        '<sms address="AX-BANK" date="4000" type="5" body="not sent"/>'
+        '<sms address="AX-BANK" date="5000" type="1" body=""/>'
+        '<mms address="1~2" date="6000"><parts><part text="x"/></parts><addrs/></mms>'
+    )
+    path = tmp_path / "sms.xml"
+    path.write_text(f"<smses>{rows}</smses>", encoding="utf-8")
+    with Export(path) as export:
+        got = list(sms.Sms().read(export))
+        assert texts(got) == [("AX-BANK", "a\ufffdb\ufffdc"), ("AX-BANK", "no name")]
+        assert export.skipped == {
+            "drafts and unsent messages": 2,
+            "messages without text": 1,
+            "MMS messages": 1,
+        }
+
+
+def test_sms_bad_files(
+    tmp_path: Path, con: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good = trunkgen.sms("Ravi", trunkgen.CHAT)["sms-20250314210500.xml"]
+    path = tmp_path / "sms.xml"
+    path.write_bytes(good[:-20])
+    with pytest.raises(TinTrunkError, match="not complete"):
+        pipeline.add(con, path)
+    path.write_bytes(good)
+    assert (pipeline.add(con, path).added, pipeline.add(con, path).added) == (len(trunkgen.CHAT), 0)
+    monkeypatch.setattr(sms, "CHUNK", 16)
+    monkeypatch.setattr(sms, "MAX_ITEM", 64)
+    with pytest.raises(TinTrunkError, match="too large"):
+        pipeline.add(con, path)
 
 
 def test_mbox_standalone_and_second_import(tmp_path: Path, con: sqlite3.Connection) -> None:

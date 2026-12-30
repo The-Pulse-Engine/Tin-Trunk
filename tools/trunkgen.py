@@ -18,6 +18,7 @@ from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import format_datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 Line = tuple[datetime, str, str]  # time, sender, text
 
@@ -208,6 +209,32 @@ def telegram(*chats: dict[str, object]) -> dict[str, bytes]:
     return {"result.json": json.dumps(data, ensure_ascii=False, indent=1).encode()}
 
 
+def sms_text(text: str) -> str:
+    """The app writes a line break and each half of an emoji as a number."""
+    out = ""
+    for char in text:
+        if char == "\n" or char > "\uffff":
+            units = char.encode("utf-16-le")
+            pairs = zip(units[::2], units[1::2], strict=True)
+            out += "".join(f"&#{low + 256 * high};" for low, high in pairs)
+        else:
+            out += escape(char, {'"': "&quot;"})
+    return out
+
+
+def sms(chat: str, lines: list[Line], number: str = "+910000000001") -> dict[str, bytes]:
+    """A backup of the app SMS Backup & Restore. Asha is the owner of the phone."""
+    rows = [
+        f'  <sms protocol="0" address="{number}" date="{int(when.timestamp() * 1000)}"'
+        f' type="{2 if who == "Asha" else 1}" subject="null" body="{sms_text(text)}"'
+        f' read="1" status="-1" contact_name="{sms_text(chat)}" />\n'
+        for when, who, text in lines
+    ]
+    head = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n<!-- trunkgen -->\n"
+    body = f'<smses count="{len(rows)}">\n{"".join(rows)}</smses>'
+    return {"sms-20250314210500.xml": (head + body).encode()}
+
+
 def main() -> None:
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "samples")
     folder.mkdir(parents=True, exist_ok=True)
@@ -217,6 +244,7 @@ def main() -> None:
         "instagram.zip": instagram("Asha 🌻", CHAT),
         "takeout.zip": google_chat("Ravi", CHAT),
         "telegram.zip": telegram(telegram_chat("Asha", CHAT)),
+        "sms.zip": sms("Ravi", CHAT),
     }
     for name, files in samples.items():
         (folder / name).write_bytes(zipped(files))
