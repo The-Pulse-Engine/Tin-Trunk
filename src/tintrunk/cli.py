@@ -206,7 +206,11 @@ def _forget(con: sqlite3.Connection, args: argparse.Namespace) -> int:
     number = forget.count(con, where, found)
     if not args.yes:
         print(f"This deletes {number} messages. You can only get them back from the export file.")
-        if input("Type yes to delete: ").strip().lower() != "yes":
+        try:
+            answer = input("Type yes to delete: ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() != "yes":
             print("Nothing was deleted.")
             return 1
     forget.forget(con, where, found)
