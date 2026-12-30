@@ -4,6 +4,7 @@ import hashlib
 import sqlite3
 import time
 import unicodedata
+import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -35,7 +36,11 @@ class Summary:
 def add(con: sqlite3.Connection, path: Path, zone: tzinfo | None = None) -> Summary:
     """Import one export. `zone` is for messages without a time zone. None is the computer's."""
     with Export(path) as export:
-        importer = next((i for i in IMPORTERS if i.detect(export)), None)
+        try:
+            importer = next((i for i in IMPORTERS if i.detect(export)), None)
+        except zipfile.BadZipFile:
+            raise export.error("the ZIP file is damaged") from None
+
         if importer is None:
             names = ", ".join(i.name for i in IMPORTERS)
             raise TinTrunkError(f"{path.name}: no importer knows this export. Supported: {names}")
@@ -47,7 +52,6 @@ def add(con: sqlite3.Connection, path: Path, zone: tzinfo | None = None) -> Summ
             con.execute("ROLLBACK")
             raise
     return summary
-
 
 def _write(
     con: sqlite3.Connection, export: Export, importer: Importer, zone: tzinfo | None

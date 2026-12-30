@@ -62,3 +62,17 @@ def test_unknown_export(con: sqlite3.Connection, tmp_path: Path) -> None:
     (tmp_path / "x.zip").write_bytes(trunkgen.zipped({"a.txt": b"hello"}))
     with pytest.raises(TinTrunkError, match="no importer knows"):
         pipeline.add(con, tmp_path / "x.zip")
+
+
+def test_damaged_zip_central_directory(con: sqlite3.Connection, tmp_path: Path) -> None:
+    path = export(tmp_path, trunkgen.CHAT)
+
+    data = bytearray(path.read_bytes())
+    central = data.rfind(b"PK\x01\x02")
+    assert central != -1
+
+    data[central] ^= 0xFF
+    path.write_bytes(data)
+
+    with pytest.raises(TinTrunkError, match="ZIP file is damaged"):
+        pipeline.add(con, path)
