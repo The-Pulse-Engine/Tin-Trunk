@@ -247,3 +247,26 @@ def test_forget_asks_first(
     assert filled.execute("SELECT count(*) FROM messages").fetchone()[0] == len(trunkgen.CHAT)
     assert main(["--home", str(tmp_path / "home"), "forget", "Asha", "--yes"]) == 0
     assert filled.execute("SELECT count(*) FROM messages").fetchone()[0] == 0
+
+
+def test_forget_without_input_deletes_nothing(
+    filled: sqlite3.Connection,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def no_input(_: str) -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_input)
+    assert main(["--home", str(tmp_path / "home"), "forget", "Asha"]) == 1
+    assert "Nothing was deleted." in capsys.readouterr().out
+    assert filled.execute("SELECT count(*) FROM messages").fetchone()[0] == len(trunkgen.CHAT)
+
+
+def test_forget_unknown_person_hint(filled: sqlite3.Connection) -> None:
+    with pytest.raises(TinTrunkError, match="full name as tintrunk find shows it"):
+        forget.find_person(filled, "Nobody")
+    # The chat error stays the same.
+    with pytest.raises(TinTrunkError, match="see tintrunk list"):
+        forget.find_chat(filled, "Nobody")
