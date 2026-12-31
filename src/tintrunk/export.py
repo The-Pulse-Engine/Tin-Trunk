@@ -53,8 +53,11 @@ class Export:
         self._zip: zipfile.ZipFile | None = None
         if path.is_dir():
             self._names = _folder(path)
-        elif zipfile.is_zipfile(path):
-            self._zip = zipfile.ZipFile(path)
+        elif path.is_file() and path.suffix.lower() == ".zip":
+            try:
+                self._zip = zipfile.ZipFile(path)
+            except zipfile.BadZipFile:
+                raise self.error("the ZIP file is damaged") from None
             self._names = [i.filename for i in self._zip.infolist() if not i.is_dir()]
         elif path.is_file():
             self._names = [path.name]
