@@ -30,8 +30,7 @@ def _one(rows: list[tuple[int, str]], what: str) -> int:
     if not ids:
         if what == "person":
             raise TinTrunkError(
-                "no person has exactly this name, "
-                "use the full name as tintrunk find shows it"
+                "no person has exactly this name, use the full name as tintrunk find shows it"
             )
         raise TinTrunkError(f"no {what} has exactly this name, see tintrunk list")
     if len(ids) > 1:
