@@ -4,12 +4,14 @@ import sqlite3
 
 from tintrunk import substring
 from tintrunk.errors import TinTrunkError
+from tintrunk.store import nfc
 
 
 def find_chat(con: sqlite3.Connection, title: str, app: str = "") -> int:
     return _one(
         con.execute(
-            "SELECT id, app FROM chats WHERE title = ? AND (? = '' OR app = ?)", (title, app, app)
+            "SELECT id, app FROM chats WHERE title = ? AND (? = '' OR app = ?)",
+            (nfc(title), app, app),
         ).fetchall(),
         "chat",
     )
@@ -19,7 +21,7 @@ def find_person(con: sqlite3.Connection, name: str, app: str = "") -> int:
     return _one(
         con.execute(
             "SELECT person_id, app FROM aliases WHERE name = ? AND (? = '' OR app = ?)",
-            (name, app, app),
+            (nfc(name), app, app),
         ).fetchall(),
         "person",
     )

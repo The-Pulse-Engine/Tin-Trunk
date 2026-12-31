@@ -3,7 +3,6 @@
 import hashlib
 import sqlite3
 import time
-import unicodedata
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -16,6 +15,7 @@ from tintrunk.errors import TinTrunkError
 from tintrunk.export import Export
 from tintrunk.folding import fold
 from tintrunk.importers import IMPORTERS, Importer, Message
+from tintrunk.store import nfc
 
 BATCH = 5_000
 # shortcut: only the last 100,000 different messages are counted, so memory stays low. Two identical
@@ -64,10 +64,10 @@ def _write(
 
     def row(m: Message) -> tuple[object, ...]:
         if m.chat not in chats:
-            chats[m.chat] = _chat(con, importer.name, m.chat)
+            chats[m.chat] = _chat(con, importer.name, nfc(m.chat))
         if m.sender not in aliases:
-            aliases[m.sender] = _alias(con, importer.name, m.sender)
-        body = unicodedata.normalize("NFC", m.body)
+            aliases[m.sender] = _alias(con, importer.name, nfc(m.sender))
+        body = nfc(m.body)
         when = m.sent_at if m.sent_at.tzinfo or zone is None else m.sent_at.replace(tzinfo=zone)
         return (
             import_id,

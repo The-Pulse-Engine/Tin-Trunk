@@ -76,6 +76,8 @@ Everything is in one file, `trunk.db`. Its folder is locked, so other users of t
 
 The list `MIGRATIONS` has the commands that make the tables. A new version adds an entry at the end. An old database then gets only the new entries, and you keep your data.
 
+A letter such as `é` can be stored in two ways: as one character, or as `e` plus an accent. macOS uses the second way in the names of files. The database keeps each name in the first way, and a name that you type is changed to it before the search. The fingerprint uses the name as it is in the export, so it stays the same.
+
 ### Delete: `forget.py`
 
 A normal delete in a database only marks the space as free, and the text is still in the file. `forget` deletes the messages, makes the index again and writes the whole file again.

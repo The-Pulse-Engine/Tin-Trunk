@@ -5,6 +5,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from tintrunk.errors import TinTrunkError
@@ -49,7 +50,36 @@ MIGRATIONS = [
     CREATE INDEX merges_by_alias ON person_merges (alias_id);
     CREATE INDEX aliases_by_person ON aliases (person_id, name);
     """,
+    # Names were stored as in the export. Give them one form, and join two that differ only in it.
+    """
+    CREATE TEMP TABLE same AS
+        SELECT id, min(id) OVER (PARTITION BY app, nfc(title)) AS keep FROM chats;
+    DELETE FROM same WHERE id = keep;
+    UPDATE messages SET chat_id = (SELECT keep FROM same WHERE id = chat_id)
+        WHERE chat_id IN (SELECT id FROM same);
+    DELETE FROM chats WHERE id IN (SELECT id FROM same);
+    UPDATE chats SET title = nfc(title) WHERE title != nfc(title);
+    DROP TABLE same;
+    CREATE TEMP TABLE same AS
+        SELECT id, min(id) OVER (PARTITION BY app, nfc(name)) AS keep FROM aliases;
+    DELETE FROM same WHERE id = keep;
+    UPDATE messages SET alias_id = (SELECT keep FROM same WHERE id = alias_id)
+        WHERE alias_id IN (SELECT id FROM same);
+    DELETE FROM aliases WHERE id IN (SELECT id FROM same);
+    UPDATE aliases SET name = nfc(name) WHERE name != nfc(name);
+    DROP TABLE same;
+    DELETE FROM people WHERE id NOT IN (SELECT person_id FROM aliases);
+    UPDATE people SET name = nfc(name) WHERE name != nfc(name);
+    UPDATE people SET name = (SELECT min(name) FROM aliases WHERE person_id = people.id)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM aliases WHERE person_id = people.id AND name = people.name);
+    """,
 ]
+
+
+def nfc(text: str) -> str:
+    """The form of a name in the database. macOS writes é as two characters, e and an accent."""
+    return unicodedata.normalize("NFC", text)
 
 
 def default_home() -> Path:
@@ -67,6 +97,7 @@ def connect(home: Path) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA secure_delete = ON")
     con.execute("PRAGMA cache_size = -32000")
+    con.create_function("nfc", 1, nfc, deterministic=True)
     version = con.execute("PRAGMA user_version").fetchone()[0]
     if version > len(MIGRATIONS):
         con.close()

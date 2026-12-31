@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from tintrunk import substring
 from tintrunk.folding import fold_word, spelling, words
+from tintrunk.store import nfc
 
 EXACT, CLOSE, OTHER, PARTIAL = 1, 2, 3, 4
 
@@ -109,6 +110,7 @@ def _find(
 
 
 def _like(text: str) -> str:
+    text = nfc(text)
     for char in "\\%_":
         text = text.replace(char, "\\" + char)
     return f"%{text}%"

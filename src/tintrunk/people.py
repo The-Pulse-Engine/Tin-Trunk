@@ -3,12 +3,13 @@
 import sqlite3
 
 from tintrunk.errors import TinTrunkError
+from tintrunk.store import nfc
 
 
 def choices(con: sqlite3.Connection, name: str) -> dict[int, list[str]]:
     apps: dict[int, list[str]] = {}
     for person, app in con.execute(
-        "SELECT person_id, app FROM aliases WHERE name = ? ORDER BY app", (name,)
+        "SELECT person_id, app FROM aliases WHERE name = ? ORDER BY app", (nfc(name),)
     ):
         apps.setdefault(person, []).append(app)
     if not apps:
